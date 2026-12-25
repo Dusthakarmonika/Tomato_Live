@@ -6,22 +6,27 @@ import com.tomato.tomato_live.user.UserRepository;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderTrackingService orderTrackingService;
     private final UserRepository userRepository;
 
     public OrderController(
             OrderService orderService,
+            OrderTrackingService orderTrackingService,
             UserRepository userRepository) {
         this.orderService = orderService;
+        this.orderTrackingService = orderTrackingService;
         this.userRepository = userRepository;
     }
 
@@ -94,5 +99,21 @@ public ResponseEntity<OrderDetailsResponse> getOrderDetails(
     }
 
     return ResponseEntity.ok(response);
+}
+
+@GetMapping(value = "/{orderId}/track", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+public SseEmitter trackOrder(
+        @PathVariable Long orderId,
+        Authentication authentication) {
+
+    if (authentication.getAuthorities().stream()
+            .noneMatch(authority -> authority.getAuthority().equals("ROLE_CUSTOMER"))) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only customers can track orders");
+    }
+
+    User user = userRepository.findByEmail(authentication.getName())
+            .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+    return orderTrackingService.subscribe(orderId, user.getId());
 }
 }
