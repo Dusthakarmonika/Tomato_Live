@@ -20,6 +20,9 @@ public class Rider {
 
     private LocalDateTime lastLocationUpdate;
 
+    @Column(nullable = false)
+    private Integer capacity = 2;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -39,4 +42,12 @@ public class Rider {
     public void setLastLocationUpdate(LocalDateTime lastLocationUpdate) {
         this.lastLocationUpdate = lastLocationUpdate;
     }
+
+    public Integer getCapacity() {
+    return capacity;
+}
+
+public void setCapacity(Integer capacity) {
+    this.capacity = capacity;
+}
 }

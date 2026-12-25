@@ -15,6 +15,8 @@ import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.Metrics;
 import org.springframework.data.redis.connection.RedisGeoCommands;
 import com.tomato.tomato_live.order.OrderRepository;
+import com.tomato.tomato_live.order.OrderStatus;
+import com.tomato.tomato_live.order.OrderTrackingService;
 
 @Service
 public class RiderService {
@@ -23,13 +25,16 @@ public class RiderService {
     private final RedisTemplate<String, String> redisTemplate;
     private final OrderRepository orderRepository;
     private final RiderOfferRepository offerRepository;
+    private final OrderTrackingService orderTrackingService;
 
     public RiderService(RiderRepository riderRepository, RedisTemplate<String,String> redisTemplate,
-        OrderRepository orderRepository,RiderOfferRepository offerRepository) {
+        OrderRepository orderRepository,RiderOfferRepository offerRepository,
+        OrderTrackingService orderTrackingService) {
         this.riderRepository = riderRepository;
         this.redisTemplate = redisTemplate;
         this.orderRepository = orderRepository;
         this.offerRepository = offerRepository;
+        this.orderTrackingService = orderTrackingService;
     }
 
     @Transactional
@@ -55,6 +60,17 @@ public class RiderService {
         new Point(request.longitude(), request.latitude()),
         rider.getId().toString()
 );
+
+        orderRepository.findByRiderIdAndStatusIn(
+                rider.getId(),
+                List.of(OrderStatus.ACCEPTED, OrderStatus.READY, OrderStatus.PICKED_UP))
+                .forEach(order -> orderTrackingService.publishRiderLocationChanged(
+                        order.getId(),
+                        order.getStatus(),
+                        rider.getId(),
+                        rider.getLatitude(),
+                        rider.getLongitude(),
+                        updatedAt));
 
         return new RiderLocationResponse(
                 rider.getId(),

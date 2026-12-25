@@ -9,6 +9,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 import com.tomato.tomato_live.order.OrderRepository;
+import com.tomato.tomato_live.order.OrderStatus;
+import com.tomato.tomato_live.order.OrderTrackingService;
 
 
 @Service
@@ -18,14 +20,17 @@ public class DispatchService {
     private final RiderRepository riderRepository;
     private final RiderOfferRepository offerRepository;
     private final OrderRepository orderRepository;
+    private final OrderTrackingService orderTrackingService;
 
     public DispatchService(RiderService riderService, RiderRepository riderRepository,
-        RiderOfferRepository offerRepository, OrderRepository orderRepository) {
+        RiderOfferRepository offerRepository, OrderRepository orderRepository,
+        OrderTrackingService orderTrackingService) {
 
         this.riderService = riderService;
         this.riderRepository = riderRepository;
         this.offerRepository = offerRepository;
         this.orderRepository = orderRepository;
+        this.orderTrackingService = orderTrackingService;
     }
 
     @Async("dispatchExecutor")
@@ -88,10 +93,31 @@ public class DispatchService {
             }
         }
     }
-
+ 
     @Transactional
 public void acceptOffer(Long riderId, Long offerId) {
 
+    // 1. Lock the rider
+    Rider rider = riderRepository.findByIdForUpdate(riderId)
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Rider not found"));
+
+    // 2. Count active orders
+    long activeOrders = orderRepository.countByRiderIdAndStatusIn(
+            riderId,
+            List.of(
+                    OrderStatus.ACCEPTED,
+                    OrderStatus.READY,
+                    OrderStatus.PICKED_UP
+            )
+    );
+
+    // 3. Check rider capacity
+    if (activeOrders >= rider.getCapacity()) {
+        throw new IllegalStateException("Rider capacity is full");
+    }
+
+    // 4. Find the offer
     RiderOffer offer = offerRepository
             .findByIdAndRiderId(offerId, riderId)
             .orElseThrow(() ->
@@ -107,9 +133,10 @@ public void acceptOffer(Long riderId, Long offerId) {
         throw new IllegalStateException("Offer has expired");
     }
 
-    var order = orderRepository.findById(offer.getOrderId())
-            .orElseThrow(() ->
-                    new IllegalArgumentException("Order not found"));
+    // 5. Check and assign the order
+    var order = orderRepository.findByIdForUpdate(offer.getOrderId())
+        .orElseThrow(() ->
+                new IllegalArgumentException("Order not found"));
 
     if (order.getRiderId() != null) {
         throw new IllegalStateException("Order already assigned");
@@ -117,6 +144,12 @@ public void acceptOffer(Long riderId, Long offerId) {
 
     order.setRiderId(riderId);
     orderRepository.save(order);
+    orderTrackingService.publishRiderAssigned(
+            order.getId(),
+            order.getStatus(),
+            riderId,
+            rider.getLatitude(),
+            rider.getLongitude());
 
     offer.setStatus(RiderOfferStatus.ACCEPTED);
     offerRepository.save(offer);
