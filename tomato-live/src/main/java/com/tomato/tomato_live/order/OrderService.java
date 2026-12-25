@@ -13,12 +13,14 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final RestaurantRepository restaurantRepository;
     private final DispatchService dispatchService;
+    private final OrderTrackingService orderTrackingService;
 
     public OrderService(OrderRepository orderRepository,RestaurantRepository restaurantRepository,
-        DispatchService dispatchService) {
+        DispatchService dispatchService, OrderTrackingService orderTrackingService) {
         this.orderRepository = orderRepository;
         this.restaurantRepository = restaurantRepository;
         this.dispatchService = dispatchService;
+        this.orderTrackingService = orderTrackingService;
     }
 
     @Transactional
@@ -117,7 +119,7 @@ public UpdateOrderStatusResponse updateOrderStatus(
             restaurant.getLatitude()
     );
 }
-
+    orderTrackingService.publishStatusChanged(order.getId(), newStatus, order.getRiderId());
     return new UpdateOrderStatusResponse(
             order.getId(),
             newStatus.name(),
