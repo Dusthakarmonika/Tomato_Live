@@ -1,0 +1,146 @@
+package com.tomato.tomato_live.order;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tomato.tomato_live.restaurant.RestaurantRepository;
+import com.tomato.tomato_live.rider.DispatchService;
+import com.tomato.tomato_live.restaurant.Restaurant;
+
+@Service
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final RestaurantRepository restaurantRepository;
+    private final DispatchService dispatchService;
+
+    public OrderService(OrderRepository orderRepository,RestaurantRepository restaurantRepository,
+        DispatchService dispatchService) {
+        this.orderRepository = orderRepository;
+        this.restaurantRepository = restaurantRepository;
+        this.dispatchService = dispatchService;
+    }
+
+    @Transactional
+    public CreateOrderResponse createOrder(
+            CreateOrderRequest request,
+            String idempotencyKey,
+            Long customerId) {
+
+        var existingOrder = orderRepository
+                .findByIdempotencyKey(idempotencyKey);
+
+        if (existingOrder.isPresent()) {
+            Order order = existingOrder.get();
+
+            return new CreateOrderResponse(
+                    order.getId(),
+                    order.getStatus().name(),
+                    order.getTotalAmount(),
+                    "Existing order returned"
+            );
+        }
+
+        Order order = new Order();
+        order.setCustomerId(customerId);
+        order.setRestaurantId(request.restaurantId());
+        order.setTotalAmount(request.totalAmount());
+        order.setStatus(OrderStatus.PLACED);
+        order.setIdempotencyKey(idempotencyKey);
+
+        Order savedOrder = orderRepository.save(order);
+
+        return new CreateOrderResponse(
+                savedOrder.getId(),
+                savedOrder.getStatus().name(),
+                savedOrder.getTotalAmount(),
+                "Order created successfully"
+        );
+    }
+
+@Transactional
+public UpdateOrderStatusResponse updateOrderStatus(
+        Long orderId,
+        UpdateOrderStatusRequest request,
+        Long userId,
+        String role) {
+
+    Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+
+    if (role.equals("CUSTOMER") &&
+            !order.getCustomerId().equals(userId)) {
+        throw new IllegalStateException("You cannot update another customer's order");
+    }
+
+    if (role.equals("RIDER") &&
+            (order.getRiderId() == null ||
+             !order.getRiderId().equals(userId))) {
+        throw new IllegalStateException("This order is not assigned to you");
+    }
+
+    OrderStatus currentStatus = order.getStatus();
+    OrderStatus newStatus = request.status();
+
+    boolean validTransition = switch (currentStatus) {
+        case PLACED -> newStatus == OrderStatus.ACCEPTED
+                || newStatus == OrderStatus.CANCELLED;
+        case ACCEPTED -> newStatus == OrderStatus.READY;
+        case READY -> newStatus == OrderStatus.PICKED_UP;
+        case PICKED_UP -> newStatus == OrderStatus.DELIVERED;
+        case DELIVERED, CANCELLED -> false;
+    };
+
+    if (!validTransition) {
+        throw new IllegalStateException("Invalid order status transition");
+    }
+
+    order.setStatus(newStatus);
+    orderRepository.save(order);
+
+    if (newStatus == OrderStatus.READY) {
+
+    Restaurant restaurant = restaurantRepository
+            .findById(order.getRestaurantId())
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Restaurant not found"));
+
+    if (restaurant.getLatitude() == null ||
+            restaurant.getLongitude() == null) {
+        throw new IllegalStateException(
+                "Restaurant location is not configured");
+    }
+
+    dispatchService.dispatchOrder(
+            order.getId(),
+            restaurant.getLongitude(),
+            restaurant.getLatitude()
+    );
+}
+
+    return new UpdateOrderStatusResponse(
+            order.getId(),
+            newStatus.name(),
+            "Order status updated successfully"
+    );
+}
+
+public OrderDetailsResponse getOrderDetails(Long orderId) {
+
+    Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+
+    return new OrderDetailsResponse(
+            order.getId(),
+            order.getCustomerId(),
+            order.getRestaurantId(),
+            order.getRiderId(),
+            order.getStatus().name(),
+            order.getTotalAmount(),
+            order.getCreatedAt(),
+            order.getUpdatedAt()
+    );
+}
+
+}
+    
