@@ -31,3 +31,12 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Local development files
+effective-settings.xml
+test-dispatch.ps1
