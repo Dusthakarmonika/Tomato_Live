@@ -85,7 +85,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
         }  catch (Exception exception) {
-    exception.printStackTrace();
+    System.err.println("JWT ERROR: " + exception.getClass().getName()
+        + " - " + exception.getMessage());
     SecurityContextHolder.clearContext();
     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     return;
