@@ -84,12 +84,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .setAuthentication(authentication);
             }
 
-        } catch (Exception exception) {
-            SecurityContextHolder.clearContext();
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return;
-        }
-
+        }  catch (Exception exception) {
+    exception.printStackTrace();
+    SecurityContextHolder.clearContext();
+    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    return;
+}
         filterChain.doFilter(request, response);
     }
 }
