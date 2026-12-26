@@ -28,11 +28,17 @@ public class SecurityConfig {
             .httpBasic(basic -> basic.disable())
 
            .authorizeHttpRequests(auth -> auth
-    .requestMatchers(
+   .requestMatchers(
     "/api/auth/register",
     "/api/auth/login",
     "/api/payments/webhook",
     "/api/eval/actors",
+    "/docs",
+    "/docs/**",
+    "/v3/api-docs",
+    "/v3/api-docs/**",
+    "/swagger-ui.html",
+    "/swagger-ui/**",
     "/error"
 ).permitAll()
     .requestMatchers("/api/admin/**").hasRole("ADMIN")
