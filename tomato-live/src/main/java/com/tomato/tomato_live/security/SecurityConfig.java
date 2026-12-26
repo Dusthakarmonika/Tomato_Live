@@ -29,11 +29,11 @@ public class SecurityConfig {
 
            .authorizeHttpRequests(auth -> auth
     .requestMatchers(
-        "/api/auth/register",
-        "/api/auth/login",
-        "/error"
-    ).permitAll()
-
+    "/api/auth/register",
+    "/api/auth/login",
+    "/api/payments/webhook",
+    "/error"
+).permitAll()
     .requestMatchers("/api/admin/**").hasRole("ADMIN")
     .requestMatchers("/api/restaurants/**").hasRole("RESTAURANT")
     .requestMatchers("/api/riders/**").hasRole("RIDER")
