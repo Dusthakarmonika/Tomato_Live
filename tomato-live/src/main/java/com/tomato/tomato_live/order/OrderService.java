@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tomato.tomato_live.restaurant.RestaurantRepository;
 import com.tomato.tomato_live.rider.DispatchService;
 import com.tomato.tomato_live.restaurant.Restaurant;
+import com.tomato.tomato_live.payment.PaymentRepository;
+import com.tomato.tomato_live.payment.PaymentStatus;
 
 @Service
 public class OrderService {
@@ -14,13 +16,15 @@ public class OrderService {
     private final RestaurantRepository restaurantRepository;
     private final DispatchService dispatchService;
     private final OrderTrackingService orderTrackingService;
+    private final PaymentRepository paymentRepository;
 
     public OrderService(OrderRepository orderRepository,RestaurantRepository restaurantRepository,
-        DispatchService dispatchService, OrderTrackingService orderTrackingService) {
+        DispatchService dispatchService, OrderTrackingService orderTrackingService, PaymentRepository paymentRepository) {
         this.orderRepository = orderRepository;
         this.restaurantRepository = restaurantRepository;
         this.dispatchService = dispatchService;
         this.orderTrackingService = orderTrackingService;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional
@@ -96,6 +100,21 @@ public UpdateOrderStatusResponse updateOrderStatus(
     if (!validTransition) {
         throw new IllegalStateException("Invalid order status transition");
     }
+
+    // Payment must succeed before restaurant accepts an order
+if (currentStatus == OrderStatus.PLACED
+        && newStatus == OrderStatus.ACCEPTED) {
+
+    boolean paymentSuccessful = paymentRepository
+            .findByOrderId(orderId)
+            .map(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+            .orElse(false);
+
+    if (!paymentSuccessful) {
+        throw new IllegalStateException(
+                "Order cannot be accepted before successful payment");
+    }
+}
 
     order.setStatus(newStatus);
     orderRepository.save(order);
