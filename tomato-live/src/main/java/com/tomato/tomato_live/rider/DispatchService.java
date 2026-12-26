@@ -49,11 +49,7 @@ public class DispatchService {
             Rider rider = riderRepository.findById(riderId)
                     .orElse(null);
                     System.out.println("NEARBY RIDERS FOUND: " + nearbyRiders.size());
-                    System.out.println(
-    "RIDER CHECK: id=" + riderId +
-    ", available=" + rider.getAvailable() +
-    ", lastUpdate=" + rider.getLastLocationUpdate()
-);
+
 
             if (rider == null ||
                     !Boolean.TRUE.equals(rider.getAvailable()) ||
@@ -62,6 +58,11 @@ public class DispatchService {
                             .isBefore(LocalDateTime.now().minusSeconds(60))) {
                 continue;
             }
+            System.out.println(
+             "RIDER CHECK: id=" + riderId +
+    ", available=" + rider.getAvailable() +
+    ", lastUpdate=" + rider.getLastLocationUpdate()
+);
 
             RiderOffer offer = new RiderOffer();
 
@@ -93,7 +94,6 @@ public class DispatchService {
             }
         }
     }
- 
     @Transactional
 public void acceptOffer(Long riderId, Long offerId) {
 
