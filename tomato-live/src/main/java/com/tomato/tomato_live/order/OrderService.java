@@ -8,6 +8,7 @@ import com.tomato.tomato_live.rider.DispatchService;
 import com.tomato.tomato_live.restaurant.Restaurant;
 import com.tomato.tomato_live.payment.PaymentRepository;
 import com.tomato.tomato_live.payment.PaymentStatus;
+import com.tomato.tomato_live.rider.RiderRepository;
 
 @Service
 public class OrderService {
@@ -17,14 +18,17 @@ public class OrderService {
     private final DispatchService dispatchService;
     private final OrderTrackingService orderTrackingService;
     private final PaymentRepository paymentRepository;
+    private final RiderRepository riderRepository;
 
     public OrderService(OrderRepository orderRepository,RestaurantRepository restaurantRepository,
-        DispatchService dispatchService, OrderTrackingService orderTrackingService, PaymentRepository paymentRepository) {
+        DispatchService dispatchService, OrderTrackingService orderTrackingService, PaymentRepository paymentRepository,
+        RiderRepository riderRepository) {
         this.orderRepository = orderRepository;
         this.restaurantRepository = restaurantRepository;
         this.dispatchService = dispatchService;
         this.orderTrackingService = orderTrackingService;
         this.paymentRepository = paymentRepository;
+        this.riderRepository = riderRepository;
     }
 
     @Transactional
@@ -79,11 +83,16 @@ public UpdateOrderStatusResponse updateOrderStatus(
         throw new IllegalStateException("You cannot update another customer's order");
     }
 
-    if (role.equals("RIDER") &&
-            (order.getRiderId() == null ||
-             !order.getRiderId().equals(userId))) {
+    if (role.equals("RIDER")) {
+    Long riderId = riderRepository.findByUserId(userId)
+            .orElseThrow(() -> new IllegalStateException("Rider profile not found"))
+            .getId();
+
+    if (order.getRiderId() == null ||
+            !order.getRiderId().equals(riderId)) {
         throw new IllegalStateException("This order is not assigned to you");
     }
+}
 
     OrderStatus currentStatus = order.getStatus();
     OrderStatus newStatus = request.status();

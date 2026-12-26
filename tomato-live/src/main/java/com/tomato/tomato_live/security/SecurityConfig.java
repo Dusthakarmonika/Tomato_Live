@@ -32,6 +32,7 @@ public class SecurityConfig {
     "/api/auth/register",
     "/api/auth/login",
     "/api/payments/webhook",
+    "/api/eval/actors",
     "/error"
 ).permitAll()
     .requestMatchers("/api/admin/**").hasRole("ADMIN")
