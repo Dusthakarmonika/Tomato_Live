@@ -49,10 +49,12 @@ public class RiderController {
         if (!rider.getUserId().equals(user.getId())) {
             return ResponseEntity.status(403).build();
         }
+        RiderLocationResponse response = riderService.updateLocation(id, request);
 
-        return ResponseEntity.ok(
-                riderService.updateLocation(id, request)
-        );
+        dispatchService.retryReadyOrders();
+
+        return ResponseEntity.ok(response);
+       
     }
 
     @GetMapping("/{id}/status")

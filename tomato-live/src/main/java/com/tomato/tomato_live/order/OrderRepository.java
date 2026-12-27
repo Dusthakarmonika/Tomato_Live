@@ -23,4 +23,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
 @Query("SELECT o FROM Order o WHERE o.id = :id")
 Optional<Order> findByIdForUpdate(@Param("id") Long id);
+
+List<Order> findByStatusAndRiderIdIsNull(OrderStatus status);
 }

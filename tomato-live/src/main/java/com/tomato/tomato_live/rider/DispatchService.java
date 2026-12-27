@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tomato.tomato_live.order.OrderRepository;
 import com.tomato.tomato_live.order.OrderStatus;
 import com.tomato.tomato_live.order.OrderTrackingService;
+import com.tomato.tomato_live.restaurant.RestaurantRepository;
 
 
 @Service
@@ -21,16 +22,23 @@ public class DispatchService {
     private final RiderOfferRepository offerRepository;
     private final OrderRepository orderRepository;
     private final OrderTrackingService orderTrackingService;
+    private final RestaurantRepository restaurantRepository;
+    private final DispatchOfferService dispatchOfferService;
+
 
     public DispatchService(RiderService riderService, RiderRepository riderRepository,
         RiderOfferRepository offerRepository, OrderRepository orderRepository,
-        OrderTrackingService orderTrackingService) {
+        OrderTrackingService orderTrackingService, RestaurantRepository restaurantRepository,
+    DispatchOfferService dispatchOfferService) {
 
         this.riderService = riderService;
         this.riderRepository = riderRepository;
         this.offerRepository = offerRepository;
         this.orderRepository = orderRepository;
         this.orderTrackingService = orderTrackingService;
+        this.restaurantRepository = restaurantRepository;
+        this.dispatchOfferService = dispatchOfferService;
+
     }
 
     @Async("dispatchExecutor")
@@ -38,6 +46,13 @@ public class DispatchService {
             Long orderId, Double longitude, Double latitude) {
 
                 System.out.println("DISPATCH STARTED FOR ORDER: " + orderId);
+                var order = orderRepository.findById(orderId).orElse(null);
+
+if (order == null ||
+        order.getStatus() != OrderStatus.READY ||
+        order.getRiderId() != null) {
+    return;
+}
         List<GeoResult<RedisGeoCommands.GeoLocation<String>>> nearbyRiders =
                 riderService.findNearbyRiders(longitude, latitude, 5.0);
 
@@ -52,27 +67,32 @@ public class DispatchService {
 
 
             if (rider == null ||
-                    !Boolean.TRUE.equals(rider.getAvailable()) ||
-                    rider.getLastLocationUpdate() == null ||
-                    rider.getLastLocationUpdate()
-                            .isBefore(LocalDateTime.now().minusSeconds(60))) {
-                continue;
-            }
+        !Boolean.TRUE.equals(rider.getAvailable()) ||
+        rider.getLastLocationUpdate() == null ||
+        rider.getLastLocationUpdate().isBefore(LocalDateTime.now().minusSeconds(60))) {
+    continue;
+}
+
+long activeOrders = orderRepository.countByRiderIdAndStatusIn(
+    riderId,
+    List.of(OrderStatus.ACCEPTED, OrderStatus.READY, OrderStatus.PICKED_UP)
+);
+
+if (activeOrders >= rider.getCapacity()) {
+    continue;
+}
+
             System.out.println(
              "RIDER CHECK: id=" + riderId +
     ", available=" + rider.getAvailable() +
     ", lastUpdate=" + rider.getLastLocationUpdate()
 );
 
-            RiderOffer offer = new RiderOffer();
+            RiderOffer offer = dispatchOfferService.createOffer(orderId, riderId);
 
-            offer.setOrderId(orderId);
-            offer.setRiderId(riderId);
-            offer.setStatus(RiderOfferStatus.PENDING);
-            offer.setCreatedAt(LocalDateTime.now());
-            offer.setExpiresAt(LocalDateTime.now().plusSeconds(30));
-
-            offerRepository.save(offer);
+if (offer == null) {
+    return;
+}
 
             try {
                 Thread.sleep(30000);
@@ -84,14 +104,21 @@ public class DispatchService {
             RiderOffer updatedOffer = offerRepository.findById(offer.getId())
                     .orElseThrow();
 
-            if (updatedOffer.getStatus() == RiderOfferStatus.ACCEPTED) {
-                return;
-            }
+           if (updatedOffer.getStatus() == RiderOfferStatus.ACCEPTED) {
+    return;
+}
 
-            if (updatedOffer.getStatus() == RiderOfferStatus.PENDING) {
-                updatedOffer.setStatus(RiderOfferStatus.EXPIRED);
-                offerRepository.save(updatedOffer);
-            }
+var currentOrder = orderRepository.findById(orderId).orElse(null);
+
+if (currentOrder == null || currentOrder.getRiderId() != null) {
+    return;
+}
+            offerRepository.expireOfferIfPending(
+    offer.getId(),
+    RiderOfferStatus.PENDING,
+    RiderOfferStatus.EXPIRED,
+    LocalDateTime.now()
+);
         }
     }
     @Transactional
@@ -118,10 +145,14 @@ public void acceptOffer(Long riderId, Long offerId) {
     }
 
     // 4. Find the offer
-    RiderOffer offer = offerRepository
-            .findByIdAndRiderId(offerId, riderId)
-            .orElseThrow(() ->
-                    new IllegalArgumentException("Offer not found"));
+   RiderOffer offer = offerRepository
+        .findByIdForUpdate(offerId)
+        .orElseThrow(() ->
+                new IllegalArgumentException("Offer not found"));
+
+if (!offer.getRiderId().equals(riderId)) {
+    throw new IllegalArgumentException("Offer not found");
+}
 
     if (offer.getStatus() != RiderOfferStatus.PENDING) {
         throw new IllegalStateException("Offer is no longer available");
@@ -139,8 +170,12 @@ public void acceptOffer(Long riderId, Long offerId) {
                 new IllegalArgumentException("Order not found"));
 
     if (order.getRiderId() != null) {
-        throw new IllegalStateException("Order already assigned");
-    }
+    throw new IllegalStateException("Order already assigned");
+}
+
+if (order.getStatus() != OrderStatus.READY) {
+    throw new IllegalStateException("Order is no longer ready for assignment");
+}
 
     order.setRiderId(riderId);
     orderRepository.save(order);
@@ -153,5 +188,28 @@ public void acceptOffer(Long riderId, Long offerId) {
 
     offer.setStatus(RiderOfferStatus.ACCEPTED);
     offerRepository.save(offer);
+}
+
+@Async("dispatchExecutor")
+public void retryReadyOrders() {
+    List<com.tomato.tomato_live.order.Order> readyOrders =
+        orderRepository.findByStatusAndRiderIdIsNull(OrderStatus.READY);
+
+    for (var order : readyOrders) {
+        var restaurant = restaurantRepository.findById(order.getRestaurantId())
+            .orElse(null);
+
+        if (restaurant == null ||
+            restaurant.getLatitude() == null ||
+            restaurant.getLongitude() == null) {
+            continue;
+        }
+
+        dispatchOrder(
+            order.getId(),
+            restaurant.getLongitude(),
+            restaurant.getLatitude()
+        );
+    }
 }
 }
