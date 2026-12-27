@@ -36,6 +36,9 @@ public class OrderController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             Authentication authentication) {
 
+                System.out.println("DELIVERY LATITUDE: " + request.deliveryLatitude());
+               System.out.println("DELIVERY LONGITUDE: " + request.deliveryLongitude());
+
         User user = userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
