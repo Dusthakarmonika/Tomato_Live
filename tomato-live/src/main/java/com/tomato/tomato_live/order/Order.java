@@ -15,6 +15,8 @@ public class Order {
     private Long customerId;
     private Long restaurantId;
     private Long riderId;
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
 
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
@@ -64,4 +66,20 @@ public class Order {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+
+    public Double getDeliveryLatitude() {
+    return deliveryLatitude;
+}
+
+public void setDeliveryLatitude(Double deliveryLatitude) {
+    this.deliveryLatitude = deliveryLatitude;
+}
+
+public Double getDeliveryLongitude() {
+    return deliveryLongitude;
+}
+
+public void setDeliveryLongitude(Double deliveryLongitude) {
+    this.deliveryLongitude = deliveryLongitude;
+}
 }

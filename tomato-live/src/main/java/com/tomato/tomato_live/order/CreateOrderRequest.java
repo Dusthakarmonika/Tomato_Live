@@ -6,5 +6,7 @@ import java.math.BigDecimal;
 
 public record CreateOrderRequest(
     @NotNull Long restaurantId,
-    @NotNull @Positive BigDecimal totalAmount
+    @NotNull @Positive BigDecimal totalAmount,
+    @NotNull Double deliveryLatitude,
+    @NotNull Double deliveryLongitude
 ) {}

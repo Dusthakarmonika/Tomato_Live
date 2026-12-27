@@ -9,5 +9,6 @@ public record OrderTrackingEvent(
         Long riderId,
         Double latitude,
         Double longitude,
-        LocalDateTime timestamp) {
+        LocalDateTime timestamp,
+        Integer etaMinutes) {
 }
