@@ -15,8 +15,12 @@ public class Order {
     private Long customerId;
     private Long restaurantId;
     private Long riderId;
-    private Double deliveryLatitude;
-    private Double deliveryLongitude;
+    
+    @Column(name = "delivery_latitude")
+private Double deliveryLatitude;
+
+@Column(name = "delivery_longitude")
+private Double deliveryLongitude;
 
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
